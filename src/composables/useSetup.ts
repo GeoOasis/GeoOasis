@@ -8,7 +8,10 @@ import {
     ScreenSpaceEventHandler,
     ScreenSpaceEventType,
     Cartographic,
-    Math as CesiumMath
+    Math as CesiumMath,
+    CallbackProperty,
+    DistanceDisplayCondition,
+    Color
 } from "cesium";
 import { useGeoOasisStore } from "../store/GeoOasis.store";
 import { useSceneHelper } from "../composables/useSceneHelper";
@@ -74,9 +77,49 @@ export const useSetup = () => {
             shouldAnimate: false,
             baseLayer: false
         });
+
+        // 1. 开启地表半透明
+        cesiumViewer.scene.globe.translucency.enabled = true;
+        // 2. 允许相机进入地下
+        cesiumViewer.scene.screenSpaceCameraController.enableCollisionDetection =
+            false;
+        // 3. 地形深度裁剪开启
         cesiumViewer.scene.globe.depthTestAgainstTerrain = true;
+        // 4. 设置参考点（以参考点为中心，设置半径为阈值距离的球形影响域）
+        const referencePoint = Cartesian3.fromDegrees(
+            117.48463609349766,
+            40.44651364265419,
+            628
+        );
+        const updateGlobeTranslucency = () => {
+            // 5. 获取相机位置与参考点的距离
+            const cameraPosition = cesiumViewer.scene.camera.position;
+            const distance = Cartesian3.distance(
+                cameraPosition,
+                referencePoint
+            );
+            // 6. 根据距离调整地表透明度，小于阈值时半透明，距离超过阈值时不透明。
+            const thresholdDistance = 1000;
+            let alpha = 1;
+            if (distance < thresholdDistance) {
+                alpha = 0.5;
+            } else {
+                alpha = 1;
+            }
+            cesiumViewer.scene.globe.translucency.frontFaceAlpha = alpha;
+        };
+        // 6. 监听相机变化
+        cesiumViewer.scene.camera.changed.addEventListener(
+            updateGlobeTranslucency
+        );
+        // 初始调用一次
+        updateGlobeTranslucency();
+
         window.cesiumViewer = cesiumViewer;
         store.editor.attachViewer(cesiumViewer);
+        // 暴露 editor 到全局，方便在控制台调试（临时）
+        // 在调试结束后可移除这行
+        (window as any).geoEditor = store.editor;
         viewer = cesiumViewer;
         store.toolBox.registerTool(new BufferTool());
         store.toolBox.registerTool(new HeatMapTool());
@@ -134,10 +177,11 @@ export const useSetup = () => {
             handleCanvasLeftUp,
             ScreenSpaceEventType.LEFT_UP
         );
-        handler.setInputAction(
-            handleCanvasMouseMove,
-            ScreenSpaceEventType.MOUSE_MOVE
-        );
+        // 注释掉鼠标移动事件监听器以取消获取鼠标坐标功能
+        // handler.setInputAction(
+        //     handleCanvasMouseMove,
+        //     ScreenSpaceEventType.MOUSE_MOVE
+        // );
         handler.setInputAction(
             handleCanvasRightClick,
             ScreenSpaceEventType.RIGHT_CLICK
@@ -212,7 +256,9 @@ export const useSetup = () => {
             "lng:",
             CesiumMath.toDegrees(cartoPos.longitude),
             "lat:",
-            CesiumMath.toDegrees(cartoPos.latitude)
+            CesiumMath.toDegrees(cartoPos.latitude),
+            "height:",
+            cartoPos.height
         );
         console.log("camera.pickEllipsoid: ", ellipsoidPos);
         if (!globePos) {
@@ -358,15 +404,16 @@ export const useSetup = () => {
         const endGlobePos = viewer.scene.pickPosition(motionEvent.endPosition);
         if (!startGlobePos || !endGlobePos) return;
 
-        Cartographic.fromCartesian(endGlobePos, undefined, scratchCartographic);
+        // 注释掉坐标更新逻辑以取消获取鼠标坐标功能
+        // Cartographic.fromCartesian(endGlobePos, undefined, scratchCartographic);
 
-        cursorPosition.value.lng = CesiumMath.toDegrees(
-            scratchCartographic.longitude
-        ).toFixed(6);
-        cursorPosition.value.lat = CesiumMath.toDegrees(
-            scratchCartographic.latitude
-        ).toFixed(6);
-        cursorPosition.value.height = scratchCartographic.height.toFixed(6);
+        // cursorPosition.value.lng = Number(CesiumMath.toDegrees(
+        //     scratchCartographic.longitude
+        // ).toFixed(6));
+        // cursorPosition.value.lat = Number(CesiumMath.toDegrees(
+        //     scratchCartographic.latitude
+        // ).toFixed(6));
+        // cursorPosition.value.height = Number(scratchCartographic.height.toFixed(6));
 
         endPoint = endGlobePos;
         // drag element logic
